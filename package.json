@@ -1,0 +1,29 @@
+{
+  "name": "artist-scout",
+  "version": "1.0.0",
+  "description": "Artist Scout - Professional Music Discovery & Scouting Platform",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev": "yarn workspace @artist-scout/web dev & yarn workspace @artist-scout/api dev",
+    "build": "yarn workspaces run build",
+    "test": "yarn workspaces run test",
+    "lint": "yarn workspaces run lint"
+  },
+  "keywords": [
+    "music",
+    "discovery",
+    "scouting",
+    "artists",
+    "talent",
+    "africa"
+  ],
+  "engines": {
+    "node": ">=18.0.0",
+    "yarn": ">=3.0.0"
+  }
+}
