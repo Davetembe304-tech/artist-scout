@@ -8,7 +8,7 @@ Artist Scout is a mobile-first, scalable platform designed to connect talented m
 
 ---
 
-## 🎯 Core Philosophy
+## 🎤 Core Philosophy
 
 **TALENT FIRST.**
 
