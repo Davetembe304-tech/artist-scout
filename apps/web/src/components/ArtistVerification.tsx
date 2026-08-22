@@ -1,66 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import axios from 'axios';
 import { motion } from 'framer-motion';
 
-interface ArtistProfile {
-  id: string;
-  stage_name: string;
-  primary_genre: string;
-  country: string;
-  city: string;
-  bio?: string;
-  profile_image_url?: string;
-  verified: boolean;
+interface VerificationDocument {
+  type: 'id' | 'proof_of_work' | 'social_media';
+  url?: string;
+  status?: 'pending' | 'approved' | 'rejected';
 }
 
 interface VerificationProps {
-  artistId?: string;
+  artistId: string;
 }
 
 export default function ArtistVerification({ artistId }: VerificationProps) {
-  const [artist, setArtist] = useState<ArtistProfile | null>(null);
-  const [verificationStatus, setVerificationStatus] = useState<string>('pending');
-  const [loading, setLoading] = useState(true);
+  const [documents, setDocuments] = useState<VerificationDocument[]>([
+    { type: 'id', status: 'pending' },
+    { type: 'proof_of_work', status: 'pending' },
+    { type: 'social_media', status: 'pending' },
+  ]);
   const [uploading, setUploading] = useState(false);
 
-  useEffect(() => {
-    if (artistId) {
-      fetchArtistData();
-    }
-  }, [artistId]);
-
-  const fetchArtistData = async () => {
-    try {
-      const response = await axios.get(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/artists/${artistId}/verification`,
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`,
-          },
-        }
-      );
-      setArtist(response.data.artist);
-      setVerificationStatus(response.data.status);
-      setLoading(false);
-    } catch (err) {
-      console.error('Failed to fetch artist data', err);
-      setLoading(false);
-    }
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || !artistId) return;
-
+  const handleFileUpload = async (type: 'id' | 'proof_of_work' | 'social_media', file: File) => {
     setUploading(true);
-    const formData = new FormData();
-    Array.from(files).forEach((file) => {
-      formData.append('documents', file);
-    });
-
     try {
-      await axios.post(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/artists/${artistId}/verify-documents`,
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('type', type);
+
+      const response = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/verification/upload`,
         formData,
         {
           headers: {
@@ -69,95 +37,120 @@ export default function ArtistVerification({ artistId }: VerificationProps) {
           },
         }
       );
-      setVerificationStatus('submitted');
-      alert('Documents submitted for verification!');
+
+      setDocuments(
+        documents.map((doc) =>
+          doc.type === type ? { ...doc, url: response.data.url } : doc
+        )
+      );
     } catch (err) {
       console.error('Upload failed', err);
-      alert('Upload failed. Please try again.');
+      alert('Failed to upload document');
     } finally {
       setUploading(false);
     }
   };
 
-  if (loading) {
-    return <div className="text-center py-8">Loading verification status...</div>;
-  }
+  const handleSubmit = async () => {
+    if (documents.some((d) => !d.url)) {
+      alert('Please upload all required documents');
+      return;
+    }
+
+    try {
+      await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/verification/submit`,
+        {
+          artist_id: artistId,
+          documents: documents.map((d) => ({ type: d.type, url: d.url })),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem('token')}`,
+          },
+        }
+      );
+      alert('Verification submitted successfully!');
+    } catch (err) {
+      console.error('Submission failed', err);
+      alert('Failed to submit verification');
+    }
+  };
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="card max-w-2xl"
+      className="max-w-2xl mx-auto card"
     >
-      <h2 className="text-2xl font-bold text-gold mb-6">Artist Verification</h2>
+      <h2 className="text-2xl font-bold text-gold mb-6">ARTIST VERIFICATION</h2>
 
-      {artist && (
-        <div className="mb-6">
-          <p className="text-lg font-semibold text-white mb-2">{artist.stage_name}</p>
-          <p className="text-gray-400">{artist.primary_genre}</p>
-        </div>
-      )}
-
-      {/* Status Badge */}
-      <div className="mb-6">
-        <p className="text-gray-400 mb-2">Verification Status:</p>
-        <div
-          className={`inline-block px-4 py-2 rounded-lg font-bold text-lg ${
-            verificationStatus === 'verified'
-              ? 'bg-green-900 text-green-300'
-              : verificationStatus === 'submitted'
-              ? 'bg-blue-900 text-blue-300'
-              : 'bg-gray-700 text-gray-300'
-          }`}
-        >
-          {verificationStatus.toUpperCase()}
-        </div>
-      </div>
-
-      {/* Verification Steps */}
-      <div className="mb-6">
-        <h3 className="text-lg font-bold text-gold mb-4">Verification Requirements:</h3>
-        <ul className="space-y-3">
-          <li className="flex items-center gap-3 text-gray-300">
-            <span className={verificationStatus !== 'pending' ? 'text-green-400' : 'text-gray-500'}>✓</span>
-            Valid government-issued ID
-          </li>
-          <li className="flex items-center gap-3 text-gray-300">
-            <span className={verificationStatus === 'verified' ? 'text-green-400' : 'text-gray-500'}>✓</span>
-            Proof of music work (recordings, music credits)
-          </li>
-          <li className="flex items-center gap-3 text-gray-300">
-            <span className={verificationStatus === 'verified' ? 'text-green-400' : 'text-gray-500'}>✓</span>
-            Professional photos or branding materials
-          </li>
-        </ul>
-      </div>
-
-      {/* Upload Section */}
-      {verificationStatus !== 'verified' && (
-        <div className="border-2 border-dashed border-gold rounded-lg p-6 text-center">
-          <label className="cursor-pointer">
-            <input
-              type="file"
-              multiple
-              onChange={handleFileUpload}
-              disabled={uploading}
-              className="hidden"
-              accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-            />
-            <div className="text-gold font-semibold mb-2">
-              {uploading ? 'Uploading...' : 'Click to upload documents'}
+      <div className="space-y-6">
+        {documents.map((doc) => (
+          <div key={doc.type} className="border border-gray-700 rounded-lg p-4">
+            <div className="flex justify-between items-start mb-4">
+              <div>
+                <h3 className="text-lg font-bold text-gold capitalize">
+                  {doc.type === 'id' && 'Government ID'}
+                  {doc.type === 'proof_of_work' && 'Proof of Work'}
+                  {doc.type === 'social_media' && 'Social Media Verification'}
+                </h3>
+                <p className="text-sm text-gray-400 mt-1">
+                  {doc.type === 'id' && 'Upload a clear photo of your ID'}
+                  {doc.type === 'proof_of_work' && 'Upload recent music or performance'}
+                  {doc.type === 'social_media' && 'Link your verified social media'}
+                </p>
+              </div>
+              {doc.status && (
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-bold ${
+                    doc.status === 'approved'
+                      ? 'bg-green-900 text-green-300'
+                      : doc.status === 'rejected'
+                      ? 'bg-red-900 text-red-300'
+                      : 'bg-yellow-900 text-yellow-300'
+                  }`}
+                >
+                  {doc.status.toUpperCase()}
+                </span>
+              )}
             </div>
-            <p className="text-gray-400 text-sm">PDF, images, or documents (max 10MB each)</p>
-          </label>
-        </div>
-      )}
 
-      {verificationStatus === 'verified' && (
-        <div className="bg-green-900 bg-opacity-20 border border-green-700 rounded-lg p-4 text-green-300 text-center">
-          ✓ Your profile is verified! You can now connect with scouts.
-        </div>
-      )}
+            {doc.url ? (
+              <div className="bg-green-900 bg-opacity-20 border border-green-700 rounded p-3 text-green-300 text-sm">
+                ✓ Uploaded successfully
+              </div>
+            ) : (
+              <label className="block">
+                <input
+                  type="file"
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) {
+                      handleFileUpload(doc.type as any, e.target.files[0]);
+                    }
+                  }}
+                  className="hidden"
+                  accept="image/*,video/*,.pdf"
+                  disabled={uploading}
+                />
+                <div className="border-2 border-dashed border-gold rounded p-8 text-center cursor-pointer hover:bg-gold hover:bg-opacity-10 transition">
+                  <p className="text-gold font-semibold">
+                    {uploading ? 'Uploading...' : '📁 Click to upload'}
+                  </p>
+                </div>
+              </label>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={handleSubmit}
+        disabled={documents.some((d) => !d.url)}
+        className="btn-primary w-full mt-8 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        Submit for Verification
+      </button>
     </motion.div>
   );
 }
